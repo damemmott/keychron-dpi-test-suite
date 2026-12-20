@@ -51,10 +51,18 @@ Register-Test -Name 'start-with-windows toggle round-trips' -Tag Lifecycle -Why 
     $afterOn = (Get-ItemProperty $run -ErrorAction SilentlyContinue).KeychronDpi
     if ("$before" -eq "$afterOn")
     {
-        # Say what the app itself reports, so a failure distinguishes "the
-        # click never landed" from "the write threw".
+        # Say what the app itself reports, and what the switch looks like, so a
+        # failure distinguishes "the click never landed" from "the write threw".
         $ui = Get-UiaText $h
-        throw "Assertion failed: clicking the toggle did not change the Run entry. Window text now: '$ui'"
+        $knob = 'unavailable'
+        $track = 'unavailable'
+        try
+        {
+            $knob = Get-ScreenPixel $h 26 254    # left end: light when OFF
+            $track = Get-ScreenPixel $h 50 254   # right end: accent blue when ON
+        }
+        catch { }
+        throw "Assertion failed: clicking the toggle did not change the Run entry. Window text now: '$ui'. Toggle pixels: left=$knob right=$track"
     }
     Assert-Match "$afterOn" 'KeychronDpi\.exe' "Run entry does not point at the app: '$afterOn'"
 

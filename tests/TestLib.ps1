@@ -39,6 +39,7 @@ public static class Win
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref TPoint p);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out TPoint p);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -348,6 +349,12 @@ function Send-CloseToTray
 function Send-Click
 {
     param([IntPtr]$Handle, [int]$X, [int]$Y, [switch]$Right)
+
+    # Give the target focus first: the very first click on an inactive window
+    # can be spent on activation (especially right after another window was
+    # closed), which would make a real control miss the click entirely.
+    [void][Win]::SetForegroundWindow($Handle)
+    Start-Sleep -Milliseconds 250
 
     $pt = New-Object TPoint
     $pt.X = $X; $pt.Y = $Y
