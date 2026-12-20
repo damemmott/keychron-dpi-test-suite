@@ -76,7 +76,10 @@ Register-Test -Name 'start-with-windows toggle round-trips' -Tag Lifecycle -Why 
 
         throw "Assertion failed: clicking the toggle did not change the Run entry. before='$before' after='$afterOn' runKeyExists=$runExists sandboxWrite=$sandbox. Window text: '$ui'. Toggle pixels: left=$knob right=$track"
     }
-    Assert-Match "$afterOn" 'KeychronDpi\.exe' "Run entry does not point at the app: '$afterOn'"
+    # Whatever it started as, the entry is now in the other state - and the app
+    # only ever writes one value, so anything else is a bug.
+    Assert-True ("$afterOn" -eq '' -or "$afterOn" -match 'KeychronDpi\.exe') `
+        "the Run entry is in a state the app never writes: '$afterOn'"
 
     Send-Click $h 38 254 | Out-Null
     Start-Sleep -Milliseconds 1000
