@@ -51,8 +51,9 @@ Register-Test -Name 'start-with-windows toggle round-trips' -Tag Lifecycle -Why 
     $afterOn = (Get-ItemProperty $run -ErrorAction SilentlyContinue).KeychronDpi
     if ("$before" -eq "$afterOn")
     {
-        # Say what the app itself reports, and what the switch looks like, so a
-        # failure distinguishes "the click never landed" from "the write threw".
+        # Say what the app reports, what the switch looks like, and whether this
+        # session can even touch the Run key - that separates "the event never
+        # fired" from "the app's write did nothing".
         $ui = Get-UiaText $h
         $knob = 'unavailable'
         $track = 'unavailable'
@@ -62,7 +63,18 @@ Register-Test -Name 'start-with-windows toggle round-trips' -Tag Lifecycle -Why 
             $track = Get-ScreenPixel $h 50 254   # right end: accent blue when ON
         }
         catch { }
-        throw "Assertion failed: clicking the toggle did not change the Run entry. Window text now: '$ui'. Toggle pixels: left=$knob right=$track"
+
+        $runExists = Test-Path $run
+        $sandbox = 'unknown'
+        try
+        {
+            Set-ItemProperty -Path $run -Name 'KeychronDpiProbe' -Value 'x'
+            $sandbox = ((Get-ItemProperty $run).KeychronDpiProbe -eq 'x')
+            Remove-ItemProperty -Path $run -Name 'KeychronDpiProbe' -ErrorAction SilentlyContinue
+        }
+        catch { $sandbox = "error: $($_.Exception.Message)" }
+
+        throw "Assertion failed: clicking the toggle did not change the Run entry. before='$before' after='$afterOn' runKeyExists=$runExists sandboxWrite=$sandbox. Window text: '$ui'. Toggle pixels: left=$knob right=$track"
     }
     Assert-Match "$afterOn" 'KeychronDpi\.exe' "Run entry does not point at the app: '$afterOn'"
 

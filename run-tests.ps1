@@ -69,11 +69,14 @@ Get-ChildItem (Join-Path $suiteRoot 'tests') -Filter '*.ps1' |
 
 $selected = @($script:Tests)
 if ($Tag.Count -gt 0) {
-    $selected = @($script:Tests | Where-Object { $Tag -contains $_.Tag })
+    # -File passes "-Tag Static,Lifecycle" through as one string, so split.
+    $wanted = @($Tag | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $selected = @($script:Tests | Where-Object { $wanted -contains $_.Tag })
 }
 
 if ($selected.Count -eq 0) {
     Write-Host "ERROR: no cases match -Tag $($Tag -join ',')" -ForegroundColor Red
+    Write-Host "       known tags: Static, Lifecycle, Device, Interaction" -ForegroundColor Yellow
     exit 2
 }
 
