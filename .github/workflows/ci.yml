@@ -1,0 +1,44 @@
+name: sanity
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  sanity:
+    name: build + sanity suite
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out the test suite
+        uses: actions/checkout@v4
+
+      - name: Check out the app under test
+        uses: actions/checkout@v4
+        with:
+          repository: damemmott/keychron-dpi
+          path: keychron-dpi
+
+      # The runner has no .NET SDK and no NuGet by design - the app builds with
+      # the csc.exe that ships inside every copy of Windows.
+      - name: Build the app
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File keychron-dpi\build.ps1
+
+      # No Keychron mouse is attached to a hosted runner, so the Device and
+      # Interaction cases report SKIP (exit code stays 0) while Static and
+      # Lifecycle execute for real.
+      - name: Run the sanity suite
+        shell: powershell
+        run: >
+          powershell -NoProfile -ExecutionPolicy Bypass -File run-tests.ps1
+          -AppDir "$env:GITHUB_WORKSPACE\keychron-dpi"
+
+      - name: Upload report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanity-artifacts
+          path: artifacts/
+          if-no-files-found: warn

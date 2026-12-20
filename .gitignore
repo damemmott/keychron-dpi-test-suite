@@ -1,0 +1,8 @@
+# Test output (junit.xml + window screenshots) is regenerated on every run
+artifacts/
+
+# OS / editor noise
+.vs/
+*.user
+Thumbs.db
+Desktop.ini
