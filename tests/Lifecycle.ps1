@@ -39,19 +39,27 @@ Register-Test -Name 'no error dialogs are open' -Tag Lifecycle -Why `
 Register-Test -Name 'start-with-windows toggle round-trips' -Tag Lifecycle -Why `
     'Writing (or worse, leaving behind) a Run entry is a classic tray-app bug.' -Body {
 
+    Assert-InputUsable 'the start-with-windows toggle test'
+
     $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     $before = (Get-ItemProperty $run -ErrorAction SilentlyContinue).KeychronDpi
 
     $h = Get-AppWindow
     Assert-True (Send-Click $h 38 254) 'could not click the toggle - something else owned that pixel'
 
-    Start-Sleep -Milliseconds 700
+    Start-Sleep -Milliseconds 1000
     $afterOn = (Get-ItemProperty $run -ErrorAction SilentlyContinue).KeychronDpi
-    Assert-NotEqual "$before" "$afterOn" 'clicking the toggle did not change the Run entry'
+    if ("$before" -eq "$afterOn")
+    {
+        # Say what the app itself reports, so a failure distinguishes "the
+        # click never landed" from "the write threw".
+        $ui = Get-UiaText $h
+        throw "Assertion failed: clicking the toggle did not change the Run entry. Window text now: '$ui'"
+    }
     Assert-Match "$afterOn" 'KeychronDpi\.exe' "Run entry does not point at the app: '$afterOn'"
 
     Send-Click $h 38 254 | Out-Null
-    Start-Sleep -Milliseconds 700
+    Start-Sleep -Milliseconds 1000
     $afterOff = (Get-ItemProperty $run -ErrorAction SilentlyContinue).KeychronDpi
     Assert-Equal "$before" "$afterOff" 'the Run entry was not restored to its original state'
 }

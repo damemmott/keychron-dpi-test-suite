@@ -25,6 +25,7 @@ Register-Teardown {
 Register-Test -Name 'preset button applies its DPI' -Tag Interaction -Why `
     'The primary path: click a pill, the mouse actually changes.' -Body {
 
+    Assert-InputUsable 'the preset click test'
     $h = Get-AppWindow
     Assert-True ($h -ne [IntPtr]::Zero) 'window not found'
     Assert-True (Send-Click $h 288 198) 'could not click the 3,200 preset - wrong pixel?'
@@ -39,6 +40,7 @@ Register-Test -Name 'preset button applies its DPI' -Tag Interaction -Why `
 Register-Test -Name 'typed entry applies an exact DPI' -Tag Interaction -Why `
     'Typing is the escape hatch for values outside the presets; it must commit on Enter.' -Body {
 
+    Assert-InputUsable 'the typed entry test'
     $h = Get-AppWindow
     Assert-True (Send-Click $h 120 62) 'could not focus the DPI box'
     Start-Sleep -Milliseconds 350
@@ -53,6 +55,7 @@ Register-Test -Name 'typed entry applies an exact DPI' -Tag Interaction -Why `
 Register-Test -Name 'slider drag lands on a snapped value' -Tag Interaction -Why `
     'Drag-to-set is the headline interaction; the value must be snapped to the step.' -Body {
 
+    Assert-InputUsable 'the slider drag test'
     $h = Get-AppWindow
     # client (103,126) -> (200,126): the handle ends at 47 % of the track,
     # which on a 50-40000 range with a 50 DPI step resolves to 18900.
@@ -67,6 +70,7 @@ Register-Test -Name 'slider drag lands on a snapped value' -Tag Interaction -Why
 Register-Test -Name 'right-click stores the preset without changing DPI' -Tag Interaction -Why `
     'Saving a preset must be a pure registry write - changing the DPI here would be a nasty surprise.' -Body {
 
+    Assert-InputUsable 'the right-click test'
     $h = Get-AppWindow
     $before = Get-DeviceDpi
     Assert-True ($before -gt 0) 'no device DPI to compare against'
@@ -82,6 +86,7 @@ Register-Test -Name 'right-click stores the preset without changing DPI' -Tag In
 Register-Test -Name 'active preset is highlighted' -Tag Interaction -Why `
     'Visual state has to track the hardware, otherwise the UI lies about what is active.' -Body {
 
+    Assert-InputUsable 'the highlight test'
     $h = Get-AppWindow
     # 1,600 sits in slot 3 (client x 210); sample above the label so we read
     # the pill fill rather than the text.

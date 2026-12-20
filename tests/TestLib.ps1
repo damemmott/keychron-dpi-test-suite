@@ -6,6 +6,7 @@
 #>
 
 Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 
@@ -37,6 +38,7 @@ public static class Win
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref TPoint p);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out TPoint p);
     [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
@@ -186,6 +188,95 @@ function Skip-Test
 {
     param([string]$Reason)
     throw (New-Object TestSkipped $Reason)
+}
+
+# ------------------------------------------------- environment capabilities
+
+$script:InputOk = $null
+
+<#
+    Some sessions (hosted CI runners, locked desktops) accept window queries
+    but silently drop synthetic input. Cases that click need to know the
+    difference, otherwise an environment limitation looks like an app bug.
+#>
+function Test-InputInjection
+{
+    if ($null -ne $script:InputOk) { return $script:InputOk }
+    $script:InputOk = $false
+
+    try
+    {
+        # 1. can the cursor be moved at all?
+        $origin = New-Object TPoint
+        [Win]::GetCursorPos([ref]$origin) | Out-Null
+        [Win]::SetCursorPos(140, 140) | Out-Null
+        Start-Sleep -Milliseconds 150
+        $here = New-Object TPoint
+        [Win]::GetCursorPos([ref]$here) | Out-Null
+        if ($env:KEYCHRON_TEST_DEBUG) { Write-Host ("   probe: cursor target=140,140 got={0},{1}" -f $here.X, $here.Y) }
+        if ($here.X -ne 140 -or $here.Y -ne 140)
+        {
+            [Win]::SetCursorPos($origin.X, $origin.Y) | Out-Null
+            return $script:InputOk
+        }
+
+        # 2. does a click actually reach a control?
+        $form = New-Object System.Windows.Forms.Form
+        $form.StartPosition = 'Manual'
+        $form.FormBorderStyle = 'None'
+        $form.Bounds = New-Object System.Drawing.Rectangle 40, 40, 220, 100
+        $form.TopMost = $true
+        $form.Text = 'input-probe'
+
+        $script:ProbeHit = $false
+        $button = New-Object System.Windows.Forms.Button
+        $button.Bounds = New-Object System.Drawing.Rectangle 20, 20, 160, 44
+        $button.Add_Click({ $script:ProbeHit = $true })
+        [void]$form.Controls.Add($button)
+
+        $form.Show()
+        [System.Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 350
+
+        $center = $button.PointToScreen((New-Object System.Drawing.Point 80, 22))
+        [Win]::SetCursorPos($center.X, $center.Y) | Out-Null
+        Start-Sleep -Milliseconds 200
+        [Win]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 70
+        [Win]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+
+        # PowerShell has no message loop of its own, so pump until the click is
+        # delivered (or we time out) - otherwise the probe always reports false.
+        $deadline = (Get-Date).AddMilliseconds(900)
+        while ((Get-Date) -lt $deadline -and -not $script:ProbeHit)
+        {
+            [System.Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 25
+        }
+
+        $script:InputOk = [bool]$script:ProbeHit
+        if ($env:KEYCHRON_TEST_DEBUG) { Write-Host ("   probe: click delivered={0}" -f $script:InputOk) }
+
+        $form.Close()
+        $form.Dispose()
+        [Win]::SetCursorPos($origin.X, $origin.Y) | Out-Null
+    }
+    catch
+    {
+        if ($env:KEYCHRON_TEST_DEBUG) { Write-Host ("   probe: exception {0}" -f $_.Exception.Message) }
+        $script:InputOk = $false
+    }
+
+    return $script:InputOk
+}
+
+function Assert-InputUsable
+{
+    param([string]$What)
+    if (-not (Test-InputInjection))
+    {
+        Skip-Test "$What needs synthetic mouse input, which this session does not deliver"
+    }
 }
 
 # ------------------------------------------------------------ app lifecycle
