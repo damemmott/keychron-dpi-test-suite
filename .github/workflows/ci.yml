@@ -17,14 +17,14 @@ jobs:
       - name: Check out the app under test
         uses: actions/checkout@v4
         with:
-          repository: damemmott/keychron-dpi
-          path: keychron-dpi
+          repository: damemmott/keychron-mouse-settings
+          path: keychron-mouse-settings
 
       # The runner has no .NET SDK and no NuGet by design - the app builds with
       # the csc.exe that ships inside every copy of Windows.
       - name: Build the app
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File keychron-dpi\build.ps1
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File keychron-mouse-settings\build.ps1
 
       # No Keychron mouse is attached to a hosted runner, so the Device and
       # Interaction cases report SKIP (exit code stays 0) while Static and
@@ -33,7 +33,7 @@ jobs:
         shell: powershell
         run: >
           powershell -NoProfile -ExecutionPolicy Bypass -File run-tests.ps1
-          -AppDir "$env:GITHUB_WORKSPACE\keychron-dpi"
+          -AppDir "$env:GITHUB_WORKSPACE\keychron-mouse-settings"
 
       - name: Upload report and screenshots
         if: always()

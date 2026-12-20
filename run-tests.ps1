@@ -14,12 +14,13 @@
 .EXAMPLE
     .\run-tests.ps1
     .\run-tests.ps1 -Tag Static,Lifecycle
-    .\run-tests.ps1 -AppDir C:\src\keychron-dpi -Tag Device -VerboseTags
+    .\run-tests.ps1 -AppDir C:\src\keychron-mouse-settings -Tag Device
 #>
 [CmdletBinding()]
 param(
     # Folder that contains dist\, src\ and build.ps1. Defaults to a sibling
-    # clone named "keychron-dpi".
+    # clone of the app (keychron-mouse-settings; the older folder names are
+    # accepted too).
     [string]$AppDir = '',
 
     # Static | Lifecycle | Device | Interaction. Empty = everything.
@@ -36,21 +37,21 @@ $ErrorActionPreference = 'Stop'
 $suiteRoot = $PSScriptRoot
 
 if (-not $AppDir) {
-    # Default: a sibling clone. Accept the local working name too.
+    # Default: a sibling clone. Accept the older names as well.
     $parent = Split-Path $suiteRoot -Parent
-    foreach ($candidate in @('keychron-dpi', 'KeychronDpi')) {
+    foreach ($candidate in @('keychron-mouse-settings', 'keychron-dpi', 'KeychronDpi')) {
         $probe = Join-Path $parent $candidate
         if (Test-Path (Join-Path $probe 'dist')) { $AppDir = $probe; break }
     }
-    if (-not $AppDir) { $AppDir = Join-Path $parent 'keychron-dpi' }
+    if (-not $AppDir) { $AppDir = Join-Path $parent 'keychron-mouse-settings' }
 }
 if (-not $OutDir) { $OutDir = Join-Path $suiteRoot 'artifacts' }
 
 $AppDir = (Resolve-Path $AppDir -ErrorAction SilentlyContinue)
 if (-not $AppDir) {
     Write-Host "ERROR: app directory not found. Clone the app next to this suite:" -ForegroundColor Red
-    Write-Host "  git clone https://github.com/damemmott/keychron-dpi.git" -ForegroundColor Yellow
-    Write-Host "  .\run-tests.ps1 -AppDir <path-to-keychron-dpi>" -ForegroundColor Yellow
+    Write-Host "  git clone https://github.com/damemmott/keychron-mouse-settings.git" -ForegroundColor Yellow
+    Write-Host "  .\run-tests.ps1 -AppDir <path-to-keychron-mouse-settings>" -ForegroundColor Yellow
     exit 2
 }
 $AppDir = "$AppDir"
@@ -193,7 +194,7 @@ function Write-JUnitReport
     $w = [System.Xml.XmlWriter]::Create($Path, $settings)
     $w.WriteStartDocument()
     $w.WriteStartElement('testsuites')
-    $w.WriteAttributeString('name', 'keychron-dpi sanity')
+    $w.WriteAttributeString('name', 'keychron-mouse-settings sanity')
 
     foreach ($group in ($Rows | Group-Object Tag)) {
         $gFail = @($group.Group | Where-Object Status -eq 'failed').Count
@@ -201,7 +202,7 @@ function Write-JUnitReport
         $gTime = ($group.Group | Measure-Object -Property Seconds -Sum).Sum
 
         $w.WriteStartElement('testsuite')
-        $w.WriteAttributeString('name', "keychron-dpi.$($group.Name)")
+        $w.WriteAttributeString('name', "keychron-mouse-settings.$($group.Name)")
         $w.WriteAttributeString('tests', "$($group.Count)")
         $w.WriteAttributeString('failures', "$gFail")
         $w.WriteAttributeString('skipped', "$gSkip")
@@ -210,7 +211,7 @@ function Write-JUnitReport
         foreach ($row in $group.Group) {
             $w.WriteStartElement('testcase')
             $w.WriteAttributeString('name', $row.Name)
-            $w.WriteAttributeString('classname', "keychron-dpi.$($row.Tag)")
+            $w.WriteAttributeString('classname', "keychron-mouse-settings.$($row.Tag)")
             $w.WriteAttributeString('time', "$($row.Seconds)")
 
             if ($row.Status -eq 'failed') {

@@ -1,9 +1,9 @@
 # keychron-dpi-test-suite
 
 [![sanity](https://github.com/damemmott/keychron-dpi-test-suite/actions/workflows/ci.yml/badge.svg)](https://github.com/damemmott/keychron-dpi-test-suite/actions/workflows/ci.yml)
-[![app](https://img.shields.io/badge/app-damemmott%2Fkeychron--dpi-blue)](https://github.com/damemmott/keychron-dpi)
+[![app](https://img.shields.io/badge/app-damemmott%2Fkeychron--mouse--settings-blue)](https://github.com/damemmott/keychron-mouse-settings)
 
-An automated **sanity suite** for [`keychron-dpi`](https://github.com/damemmott/keychron-dpi) — a
+An automated **sanity suite** for [`keychron-mouse-settings`](https://github.com/damemmott/keychron-mouse-settings) - a
 Windows tray app that changes a Keychron gaming mouse's DPI over raw HID.
 
 25 cases across four tags, ~40 s end to end, **zero dependencies** (PowerShell 5.1 + the Win32 and
@@ -12,7 +12,7 @@ part on every push.
 
 ```
 Keychron DPI - sanity suite
-  app      : C:\src\keychron-dpi
+  app      : C:\src\keychron-mouse-settings
   cases    : 25 (Device=4, Interaction=6, Lifecycle=9, Static=6)
   launching the app ...
   device   : Keychron G6 HE 8K @ 1600 DPI, battery 90%
@@ -37,15 +37,15 @@ Keychron DPI - sanity suite
 Clone the two repos next to each other, build the app, run the suite:
 
 ```powershell
-git clone https://github.com/damemmott/keychron-dpi.git
+git clone https://github.com/damemmott/keychron-mouse-settings.git
 git clone https://github.com/damemmott/keychron-dpi-test-suite.git
-cd keychron-dpi && powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 ; cd ..
+cd keychron-mouse-settings && powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 ; cd ..
 
 cd keychron-dpi-test-suite
 powershell -NoProfile -ExecutionPolicy Bypass -File .\run-tests.ps1
 ```
 
-`run-tests.ps1` finds a sibling `keychron-dpi` folder automatically; point it elsewhere with
+`run-tests.ps1` finds a sibling `keychron-mouse-settings` folder automatically; point it elsewhere with
 `-AppDir`.
 
 | switch | effect |
@@ -123,7 +123,7 @@ straight into a CI job or a pre-release script.
    `Run` entry appeared. The failure message (window text + toggle pixels + a sandbox write to the
    same key) showed the switch was genuinely ON while the key stayed empty — the app opened the key
    with `OpenSubKey(..., true)` and **returned silently when it did not exist**. Fixed in
-   [`keychron-dpi@afd0988`](https://github.com/damemmott/keychron-dpi/commit/afd0988) with
+   [`keychron-mouse-settings@afd0988`](https://github.com/damemmott/keychron-mouse-settings/commit/afd0988) with
    `CreateSubKey`. A hosted runner is a clean machine, which is exactly where this class of bug
    shows up and a hand-tested install never does.
 
