@@ -185,6 +185,15 @@ function Assert-Match
     }
 }
 
+function Assert-NotMatch
+{
+    param([string]$Value, [string]$Pattern, [string]$Message)
+    if ($Value -match $Pattern)
+    {
+        throw "Assertion failed: $Message (value '$Value' unexpectedly matches '$Pattern')"
+    }
+}
+
 function Skip-Test
 {
     param([string]$Reason)
@@ -203,8 +212,24 @@ $script:InputOk = $null
 function Test-InputInjection
 {
     if ($null -ne $script:InputOk) { return $script:InputOk }
-    $script:InputOk = $false
 
+    # One retry: a single dropped click would otherwise silently skip every
+    # input-dependent case for the rest of the run.
+    for ($attempt = 1; $attempt -le 2; $attempt++)
+    {
+        if (Invoke-InputProbe) { $script:InputOk = $true; break }
+        if ($attempt -lt 2)
+        {
+            if ($env:KEYCHRON_TEST_DEBUG) { Write-Host '   probe: attempt failed, retrying' }
+            Start-Sleep -Milliseconds 700
+        }
+    }
+    if ($null -eq $script:InputOk) { $script:InputOk = $false }
+    return $script:InputOk
+}
+
+function Invoke-InputProbe
+{
     try
     {
         # 1. can the cursor be moved at all?
@@ -218,7 +243,7 @@ function Test-InputInjection
         if ($here.X -ne 140 -or $here.Y -ne 140)
         {
             [Win]::SetCursorPos($origin.X, $origin.Y) | Out-Null
-            return $script:InputOk
+            return $false
         }
 
         # 2. does a click actually reach a control?
@@ -255,20 +280,19 @@ function Test-InputInjection
             Start-Sleep -Milliseconds 25
         }
 
-        $script:InputOk = [bool]$script:ProbeHit
-        if ($env:KEYCHRON_TEST_DEBUG) { Write-Host ("   probe: click delivered={0}" -f $script:InputOk) }
+        $hit = [bool]$script:ProbeHit
+        if ($env:KEYCHRON_TEST_DEBUG) { Write-Host ("   probe: click delivered={0}" -f $hit) }
 
         $form.Close()
         $form.Dispose()
         [Win]::SetCursorPos($origin.X, $origin.Y) | Out-Null
+        return $hit
     }
     catch
     {
         if ($env:KEYCHRON_TEST_DEBUG) { Write-Host ("   probe: exception {0}" -f $_.Exception.Message) }
-        $script:InputOk = $false
+        return $false
     }
-
-    return $script:InputOk
 }
 
 function Assert-InputUsable
@@ -387,7 +411,11 @@ function Send-Text
     param([string]$Text)
     foreach ($ch in $Text.ToCharArray())
     {
-        Send-Key ([byte][char]$ch)
+        # Virtual keys for letters are the uppercase ASCII codes; sending the
+        # lower-case code would inject an IME key instead of a letter.
+        $code = [string]$ch
+        if ($code -cmatch '^[a-z]$') { $code = $code.ToUpper() }
+        Send-Key ([byte][char]$code)
         Start-Sleep -Milliseconds 55
     }
 }
@@ -516,6 +544,38 @@ function Get-UiaText
         if ($el.Current.Name) { $parts += $el.Current.Name }
     }
     return ($parts -join ' | ')
+}
+
+function Get-ClientOrigin
+{
+    param([IntPtr]$Handle)
+    $p = New-Object TPoint
+    $p.X = 0
+    $p.Y = 0
+    [Win]::ClientToScreen($Handle, [ref]$p) | Out-Null
+    return $p
+}
+
+function Find-UiaAt
+{
+    # The UI element covering a client coordinate - the only reliable way to
+    # talk to a custom-drawn control, which has no accessible name of its own.
+    param([IntPtr]$Handle, [int]$X, [int]$Y)
+
+    $origin = Get-ClientOrigin $Handle
+    foreach ($el in (Get-UiaElements $Handle))
+    {
+        $b = $el.Current.BoundingRectangle
+        if ($b.Width -le 0 -or $b.Height -le 0) { continue }
+        $cx = [int]($b.X - $origin.X)
+        $cy = [int]($b.Y - $origin.Y)
+        if ($X -ge $cx -and $X -lt ($cx + [int]$b.Width) -and
+            $Y -ge $cy -and $Y -lt ($cy + [int]$b.Height))
+        {
+            return $el
+        }
+    }
+    return $null
 }
 
 # ------------------------------------------------------------------ device

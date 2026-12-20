@@ -6,14 +6,14 @@
 An automated **sanity suite** for [`keychron-dpi`](https://github.com/damemmott/keychron-dpi) — a
 Windows tray app that changes a Keychron gaming mouse's DPI over raw HID.
 
-22 cases across four tags, ~21 s end to end, **zero dependencies** (PowerShell 5.1 + the Win32 and
+25 cases across four tags, ~40 s end to end, **zero dependencies** (PowerShell 5.1 + the Win32 and
 UI Automation APIs that ship with Windows). Run it before every release; CI runs the hardware-free
 part on every push.
 
 ```
 Keychron DPI - sanity suite
   app      : C:\src\keychron-dpi
-  cases    : 22 (Device=4, Interaction=6, Lifecycle=6, Static=6)
+  cases    : 25 (Device=4, Interaction=6, Lifecycle=9, Static=6)
   launching the app ...
   device   : Keychron G6 HE 8K @ 1600 DPI, battery 90%
 
@@ -29,7 +29,7 @@ Keychron DPI - sanity suite
   PASS [Static     ] executables stay small
   ...
 ------------------------------------------------------------------
-  22 passed, 0 failed, 0 skipped   in 20.7s
+  25 passed, 0 failed, 0 skipped   in 41.6s
 ```
 
 ## Quick start
@@ -83,6 +83,9 @@ straight into a CI job or a pre-release script.
 | L4 | start-with-windows toggle round-trips | writing — or leaving behind — a `Run` entry |
 | L5 | closing hides to tray instead of exiting | the app dying when the window is closed |
 | L6 | launching again re-opens the running copy | two copies fighting over the HID device |
+| L7 | macro tab switches pages | a tab strip that leaves stale controls behind |
+| L8 | profile bar shows the active profile | a dropdown that shows the user nothing |
+| L9 | recorded macro survives a restart | macros that only exist in memory |
 
 ### Device — talking to real hardware (4, mouse required)
 
@@ -169,5 +172,11 @@ tests/Static.ps1       6 build/source cases
 tests/Lifecycle.ps1    6 launch/tray/startup cases
 tests/Device.ps1       4 hardware detection cases (skip without a mouse)
 tests/Interaction.ps1  6 UI-to-hardware cases + state-restoring teardown
+tests/Macro.ps1        3 macro/profile cases, self-cleaning + teardown
 .github/workflows/     CI: build the app, run the suite on windows-latest
 ```
+
+L7–L9 cover the Macros tab: page switching, the profile picker exposing its
+value through UI Automation, and a recorded macro that is created, checked
+against `profiles.json`, re-checked after a real app restart and then deleted —
+with the whole file restored by the teardown whatever happens.
