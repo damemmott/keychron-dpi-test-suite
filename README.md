@@ -114,6 +114,20 @@ straight into a CI job or a pre-release script.
 - **`artifacts\*.png`**: window screenshots captured during the run (connected state, active preset)
   for eyeballing a release.
 
+## Bugs it has caught
+
+1. **"Start with Windows" wrote nothing on a clean machine.** The toggle flipped in the UI but no
+   `Run` entry appeared. The failure message (window text + toggle pixels + a sandbox write to the
+   same key) showed the switch was genuinely ON while the key stayed empty — the app opened the key
+   with `OpenSubKey(..., true)` and **returned silently when it did not exist**. Fixed in
+   [`keychron-dpi@afd0988`](https://github.com/damemmott/keychron-dpi/commit/afd0988) with
+   `CreateSubKey`. A hosted runner is a clean machine, which is exactly where this class of bug
+   shows up and a hand-tested install never does.
+
+Diagnosis like that is the point of the report format: every failure carries the assertion, what the
+app was showing, and what the pixels said — enough to decide between "the test is wrong", "the
+environment cannot do it", and "the app is broken" without a second guess.
+
 ## CI
 
 `.github/workflows/ci.yml` checks out both repos on `windows-latest`, runs `build.ps1`, then runs the
