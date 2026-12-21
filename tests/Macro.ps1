@@ -49,6 +49,24 @@ function Open-MacroTab
     Start-Sleep -Milliseconds 600
 }
 
+function Pick-ProfileEntry
+{
+    # Opens the profile dropdown and picks one of its entries. A stray open
+    # dropdown would swallow the click that should open it, so on a miss
+    # everything is closed first and the picker clicked again.
+    param([IntPtr]$Handle, [uint32]$ProcessId, [int]$Index, [int]$Count)
+
+    for ($try = 0; $try -lt 2; $try++)
+    {
+        Assert-True (Send-Click $Handle 100 55) 'could not click the profile picker'
+        Start-Sleep -Milliseconds 800
+        if (Select-DropdownEntry $ProcessId $Handle $Index $Count) { return $true }
+        Send-Key 0x1B
+        Start-Sleep -Milliseconds 400
+    }
+    return $false
+}
+
 Register-Test -Name 'macro tab switches pages' -Tag Lifecycle -Why `
     'The tab strip is the new front door; a switch that leaves stale controls behind is a layout bug.' -Body {
 
@@ -146,9 +164,7 @@ Register-Test -Name 'switching profiles swaps the setup' -Tag Lifecycle -Why `
 
     # Open the dropdown and pick the second profile from it - the exact path
     # that used to crash on a disposed menu.
-    Assert-True (Send-Click $h 100 55) 'could not open the profile dropdown'
-    Start-Sleep -Milliseconds 800
-    Assert-True (Select-DropdownEntry $proc.Id 1 2) 'the dropdown did not open far enough to pick from'
+    Assert-True (Pick-ProfileEntry $h $proc.Id 1 2) 'the dropdown did not open far enough to pick from'
     Start-Sleep -Milliseconds 900
 
     $picker = Find-UiaAt $h 100 55
@@ -166,9 +182,7 @@ Register-Test -Name 'switching profiles swaps the setup' -Tag Lifecycle -Why `
     # And back again, the same way.
     Assert-True (Send-Click $h 315 325) 'could not click the Macros tab'
     Start-Sleep -Milliseconds 600
-    Assert-True (Send-Click $h 100 55) 'could not open the profile dropdown'
-    Start-Sleep -Milliseconds 800
-    Assert-True (Select-DropdownEntry $proc.Id 0 2) 'the dropdown did not open far enough to pick from'
+    Assert-True (Pick-ProfileEntry $h $proc.Id 0 2) 'the dropdown did not open far enough to pick from'
     Start-Sleep -Milliseconds 900
 
     $picker = Find-UiaAt $h 100 55

@@ -77,10 +77,29 @@ public static class Win
         return found;
     }
 
-    /// <summary>Finds the visible window of a process whose class contains the
-    /// given part - WinForms dropdowns are top-level windows of class
-    /// "WindowsForms10.Window.20808...", which is how a popup list is found.</summary>
-    public static IntPtr FindClassPart(uint pid, string classPart)
+    /// <summary>Lists the visible top-level windows of a process as
+    /// "class|title" - kept for test diagnostics.</summary>
+    public static string ListWindows(uint pid)
+    {
+        StringBuilder all = new StringBuilder();
+        EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p != pid) return true;
+            if (!IsWindowVisible(h)) return true;
+            StringBuilder c = new StringBuilder(256); GetClassName(h, c, 256);
+            StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256);
+            all.Append(c.ToString()).Append('|').Append(t.ToString()).Append(';');
+            return true;
+        }, IntPtr.Zero);
+        return all.ToString();
+    }
+
+    /// <summary>Finds the open dropdown window of a process: a visible, empty
+    /// titled WinForms window that is not the main window. WinForms numbers
+    /// the class per style ("WindowsForms10.Window.20808...") and the number
+    /// is not stable across systems, so only the prefix is matched.</summary>
+    public static IntPtr FindDropDown(uint pid, IntPtr main)
     {
         IntPtr found = IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr l)
@@ -88,9 +107,13 @@ public static class Win
             uint p; GetWindowThreadProcessId(h, out p);
             if (p != pid) return true;
             if (!IsWindowVisible(h)) return true;
-            StringBuilder t = new StringBuilder(256); GetClassName(h, t, 256);
-            if (t.ToString().IndexOf(classPart, StringComparison.OrdinalIgnoreCase) >= 0) { found = h; return false; }
-            return true;
+            if (h == main) return true;
+            StringBuilder c = new StringBuilder(256); GetClassName(h, c, 256);
+            if (!c.ToString().StartsWith("WindowsForms10.Window")) return true;
+            StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256);
+            if (t.Length != 0) return true;
+            found = h;
+            return false;
         }, IntPtr.Zero);
         return found;
     }
@@ -615,12 +638,26 @@ function Select-DropdownEntry
     # Picks entry N of an open dropdown list by clicking where its window really
     # is. A WinForms dropdown is a top-level window of its own and exposes its
     # entries to neither UIA nor the caller, but its window rectangle is exactly
-    # the list of entries, split evenly - so that rectangle is the truth.
-    param([uint32]$ProcessId, [int]$Index, [int]$Count)
+    # the list of entries, split evenly - so that rectangle is the truth. The
+    # window can arrive late on a loaded runner, so it is waited for.
+    param([uint32]$ProcessId, [IntPtr]$MainWindow, [int]$Index, [int]$Count, [int]$TimeoutMs = 3000)
 
     if ($Count -le 0) { return $false }
-    $menu = [Win]::FindClassPart($ProcessId, '20808')
-    if ($menu -eq [IntPtr]::Zero) { return $false }
+    $menu = [IntPtr]::Zero
+    $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+    do {
+        $menu = [Win]::FindDropDown($ProcessId, $MainWindow)
+        if ($menu -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 150
+    } while ((Get-Date) -lt $deadline)
+
+    if ($menu -eq [IntPtr]::Zero)
+    {
+        # Say what is on screen: on an unfamiliar runner the class names tell
+        # whether the dropdown never opened or just looked different.
+        Write-Host ("    (no dropdown window; visible: {0})" -f [Win]::ListWindows($ProcessId))
+        return $false
+    }
 
     $r = New-Object TRect
     [Win]::GetWindowRect($menu, [ref]$r) | Out-Null
