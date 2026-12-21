@@ -63,6 +63,38 @@ public static class Win
         return found;
     }
 
+    /// <summary>Finds any top-level window by exact title - for modal dialogs,
+    /// which are their own windows and need the keyboard pointed at them.</summary>
+    public static IntPtr FindAny(string title)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256);
+            if (t.ToString() == title) { found = h; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>Finds the visible window of a process whose class contains the
+    /// given part - WinForms dropdowns are top-level windows of class
+    /// "WindowsForms10.Window.20808...", which is how a popup list is found.</summary>
+    public static IntPtr FindClassPart(uint pid, string classPart)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            uint p; GetWindowThreadProcessId(h, out p);
+            if (p != pid) return true;
+            if (!IsWindowVisible(h)) return true;
+            StringBuilder t = new StringBuilder(256); GetClassName(h, t, 256);
+            if (t.ToString().IndexOf(classPart, StringComparison.OrdinalIgnoreCase) >= 0) { found = h; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
     /// <summary>Top-level windows of a process that look like error dialogs.</summary>
     public static string[] Dialogs(uint pid)
     {
@@ -576,6 +608,41 @@ function Find-UiaAt
         }
     }
     return $null
+}
+
+function Select-DropdownEntry
+{
+    # Picks entry N of an open dropdown list by clicking where its window really
+    # is. A WinForms dropdown is a top-level window of its own and exposes its
+    # entries to neither UIA nor the caller, but its window rectangle is exactly
+    # the list of entries, split evenly - so that rectangle is the truth.
+    param([uint32]$ProcessId, [int]$Index, [int]$Count)
+
+    if ($Count -le 0) { return $false }
+    $menu = [Win]::FindClassPart($ProcessId, '20808')
+    if ($menu -eq [IntPtr]::Zero) { return $false }
+
+    $r = New-Object TRect
+    [Win]::GetWindowRect($menu, [ref]$r) | Out-Null
+    $slot = ($r.Bottom - $r.Top) / $Count
+    $x = $r.Left + 20
+    $y = [int]($r.Top + $slot * ($Index + 0.5))
+    return Send-ClickScreen $x $y
+}
+
+function Send-ClickScreen
+{
+    # A click at a point on the screen - for popups that live outside any
+    # window the helpers know how to address.
+    param([double]$X, [double]$Y)
+
+    [Win]::SetCursorPos([int]$X, [int]$Y) | Out-Null
+    Start-Sleep -Milliseconds 150
+    [Win]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 120
+    [Win]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 150
+    return $true
 }
 
 # ------------------------------------------------------------------ device

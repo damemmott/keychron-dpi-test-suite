@@ -81,6 +81,101 @@ Register-Test -Name 'profile bar shows the active profile' -Tag Lifecycle -Why `
     Assert-True (-not [string]::IsNullOrEmpty($name)) 'the profile picker exposes no value'
 }
 
+Register-Test -Name 'profile dropdown opens twice without crashing' -Tag Lifecycle -Why `
+    'The picker disposed its menu on close and the app threw ObjectDisposedException the next time it opened.' -Body {
+
+    $h = Get-AppWindow
+    Open-MacroTab $h
+
+    # Open, dismiss, re-open: the second Show() is where the crash used to be.
+    Assert-True (Send-Click $h 100 55) 'could not open the profile dropdown'
+    Start-Sleep -Milliseconds 700
+    Assert-True (Send-Click $h 200 300) 'could not dismiss the dropdown'
+    Start-Sleep -Milliseconds 700
+    Assert-True (Send-Click $h 100 55) 'could not re-open the profile dropdown'
+    Start-Sleep -Milliseconds 700
+
+    $proc = Get-Process KeychronDpi -ErrorAction SilentlyContinue | Select-Object -First 1
+    Assert-True ($null -ne $proc) 'the app died when the dropdown was re-opened'
+    Assert-Match (Get-UiaText $h) 'Profile' 'the macro page is gone after opening the dropdown'
+
+    # Leave the menu closed and the picker usable for whatever runs next.
+    [void][Win]::SetForegroundWindow($h)
+    Send-Key 0x1B
+    Start-Sleep -Milliseconds 400
+    Send-Click $h 200 300 | Out-Null
+    Start-Sleep -Milliseconds 500
+}
+
+Register-Test -Name 'switching profiles swaps the setup' -Tag Lifecycle -Why `
+    'Switching profiles must load the presets and macros of the one selected, not just change a label.' -Body {
+
+    Backup-ProfileStore
+
+    # Two profiles with different presets and macros, written straight to the
+    # store so the case is about switching, not about typing into a dialog.
+    $seed = @{
+        Active = 0
+        Profiles = @(
+            @{ Name = 'Suite Alpha'; Presets = @(400, 800, 1200, 1600, 2000)
+               Macros = @(@{ Name = 'seed-a'; Steps = @(@{ Type = 2; Code = 0; Delay = 25 }) })
+               Assignments = @() },
+            @{ Name = 'Suite Beta'; Presets = @(1050, 2150, 3250, 4350, 5450)
+               Macros = @(
+                   @{ Name = 'seed-b1'; Steps = @(@{ Type = 2; Code = 0; Delay = 25 }) },
+                   @{ Name = 'seed-b2'; Steps = @(
+                       @{ Type = 2; Code = 0; Delay = 25 },
+                       @{ Type = 2; Code = 0; Delay = 25 },
+                       @{ Type = 2; Code = 0; Delay = 25 }) })
+               Assignments = @() }
+        )
+    }
+    Stop-TestApp
+    $seed | ConvertTo-Json -Depth 8 | Set-Content -Path $script:JsonPath -Encoding UTF8
+    Start-TestApp | Out-Null
+
+    $h = Get-AppWindow
+    Open-MacroTab $h
+    $proc = Get-Process KeychronDpi -ErrorAction SilentlyContinue | Select-Object -First 1
+    Assert-True ($null -ne $proc) 'the app did not come back with the seeded store'
+
+    $picker = Find-UiaAt $h 100 55
+    Assert-True ($null -ne $picker) 'the profile picker disappeared'
+    Assert-Match $picker.Current.Name 'Suite Alpha' 'the seeded profile did not load'
+    Assert-Equal 1 (Get-MacroState).Macros 'the seeded macro of the first profile is missing'
+
+    # Open the dropdown and pick the second profile from it - the exact path
+    # that used to crash on a disposed menu.
+    Assert-True (Send-Click $h 100 55) 'could not open the profile dropdown'
+    Start-Sleep -Milliseconds 800
+    Assert-True (Select-DropdownEntry $proc.Id 1 2) 'the dropdown did not open far enough to pick from'
+    Start-Sleep -Milliseconds 900
+
+    $picker = Find-UiaAt $h 100 55
+    Assert-Match $picker.Current.Name 'Suite Beta' 'clicking the entry did not switch profiles'
+
+    # The switch has to change the setup, not just the label: macros come from
+    # the profile now, and so do the DPI presets.
+    Assert-Equal 2 (Get-MacroState).Macros 'switching did not load the second profile macros'
+    Assert-True (Send-Click $h 105 325) 'could not click the DPI tab'
+    Start-Sleep -Milliseconds 600
+    $dpi = Get-UiaText $h
+    Assert-Match $dpi '5,450' 'the DPI presets of the second profile did not load'
+    Assert-NotMatch $dpi '2,000' 'the presets of the first profile are still showing'
+
+    # And back again, the same way.
+    Assert-True (Send-Click $h 315 325) 'could not click the Macros tab'
+    Start-Sleep -Milliseconds 600
+    Assert-True (Send-Click $h 100 55) 'could not open the profile dropdown'
+    Start-Sleep -Milliseconds 800
+    Assert-True (Select-DropdownEntry $proc.Id 0 2) 'the dropdown did not open far enough to pick from'
+    Start-Sleep -Milliseconds 900
+
+    $picker = Find-UiaAt $h 100 55
+    Assert-Match $picker.Current.Name 'Suite Alpha' 'switching back did not load the first profile'
+    Assert-Equal 1 (Get-MacroState).Macros 'switching back did not restore the first profile macros'
+}
+
 Register-Test -Name 'recorded macro survives a restart' -Tag Lifecycle -Why `
     'Macros only exist if they are written to disk; a restart is the only honest check.' -Body {
 
